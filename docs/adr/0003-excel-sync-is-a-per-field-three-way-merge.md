@@ -1,0 +1,3 @@
+# Excel sync is a per-field three-way merge keyed on the work item Key
+
+Sync compares, for every synced field of every work item, the app value, the linked workbook value and the baseline from the last sync. A change on one side applies automatically; a change on both sides is a conflict the PM resolves. Rows are matched by the Key column only, never by row position or title. We rejected "last writer wins" per file (silently loses edits) and row-level merging (forces a conflict whenever two different fields of one row change). Consequence: the baseline must be stored per work item, and the Key column must never be editable in the workbook.
