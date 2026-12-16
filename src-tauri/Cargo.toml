@@ -1,0 +1,19 @@
+[package]
+name = "projectdesk"
+description = "ProjectDesk desktop shell: exposes projectdesk-core as Tauri commands."
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+
+[lib]
+name = "projectdesk_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+projectdesk-core.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tauri = { version = "2", features = [] }

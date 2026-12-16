@@ -1,0 +1,34 @@
+/* Design tokens: docs/SPEC.md section 7.3. Use these variables; never hard-code colors. */
+:root {
+  --text: #18181b;
+  --text-secondary: #52525b;
+  --text-muted: #71717a;
+  --bg: #ffffff;
+  --bg-subtle: #fafafa;
+  --hover: #efeff1;
+  --border: #ededef;
+  --border-strong: #e4e4e7;
+  --accent: #4f46e5;
+  --accent-soft: #eeedfd;
+  --warning: #b45309;
+  --danger: #dc2626;
+  --success: #16a34a;
+  color-scheme: light;
+}
+
+:root[data-theme="dark"] {
+  --text: #ededef;
+  --text-secondary: #c4c4c9;
+  --text-muted: #9b9ba3;
+  --bg: #0e0e10;
+  --bg-subtle: #151518;
+  --hover: #232327;
+  --border: #26262b;
+  --border-strong: #303036;
+  --accent: #818cf8;
+  --accent-soft: #24234a;
+  --warning: #f59e0b;
+  --danger: #f87171;
+  --success: #4ade80;
+  color-scheme: dark;
+}
