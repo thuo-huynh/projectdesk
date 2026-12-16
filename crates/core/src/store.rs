@@ -105,7 +105,7 @@ pub(crate) fn new_id() -> String {
 }
 
 pub(crate) fn now() -> String {
-    Local::now().to_rfc3339_opts(chrono::SecondsFormat::Secs, false)
+    Local::now().to_rfc3339_opts(chrono::SecondsFormat::Micros, false)
 }
 
 pub(crate) fn parse_date(text: &str) -> Result<NaiveDate> {

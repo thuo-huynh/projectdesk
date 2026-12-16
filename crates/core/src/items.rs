@@ -138,26 +138,10 @@ impl Store {
                 |r| r.get(0),
             )?,
         };
-        let id = new_id();
         let today = self.today_iso();
         let tx = self.conn.transaction()?;
-        let seq: i64 = tx.query_row(
-            "UPDATE projects SET next_seq = next_seq + 1 WHERE id = ?1 RETURNING next_seq - 1",
-            [project_id],
-            |r| r.get(0),
-        )?;
-        let order: f64 = tx.query_row(
-            "SELECT COALESCE(MAX(sort_order), 0) + 1 FROM work_items WHERE project_id = ?1",
-            [project_id],
-            |r| r.get(0),
-        )?;
         let kind = new.kind.unwrap_or(WorkItemType::Task);
-        let stamp = now();
-        tx.execute(
-            "INSERT INTO work_items (id, project_id, seq, type, title, state_id, sort_order, created_at, updated_at)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?8)",
-            params![id, project_id, seq, kind.as_str(), title, state_id, order, stamp],
-        )?;
+        let id = insert_item(&tx, project_id, &title, kind, &state_id, None)?;
         let changes = [
             WorkItemChange::State(state_id),
             WorkItemChange::Assignee(new.assignee_id),
@@ -210,15 +194,8 @@ impl Store {
         let tx = self.conn.transaction()?;
         let mut projects = Vec::new();
         for id in item_ids {
-            let raw = raw(&tx, id)?;
-            projects.push(raw.project_id.clone());
-            tx.execute(
-                "UPDATE work_items SET parent_id = ?1 WHERE parent_id = ?2",
-                params![raw.item.parent_id, id],
-            )?;
-            tx.execute("DELETE FROM dependencies WHERE predecessor_id = ?1 OR successor_id = ?1", [id])?;
-            tx.execute("UPDATE work_items SET deleted_at = ?1, updated_at = ?1 WHERE id = ?2", params![now(), id])?;
-            record(&tx, id, &raw.project_id, "deleted", Some(&raw.item.title), None, ChangeSource::App)?;
+            projects.push(raw(&tx, id)?.project_id);
+            soft_delete(&tx, id, ChangeSource::App)?;
         }
         tx.commit()?;
         projects.dedup();
@@ -258,6 +235,49 @@ impl Store {
         })?;
         Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
+}
+
+/// Inserts a bare work item with the project's next key. `seq` reuses a key number (import only).
+pub(crate) fn insert_item(
+    conn: &Connection,
+    project_id: &str,
+    title: &str,
+    kind: WorkItemType,
+    state_id: &str,
+    seq: Option<i64>,
+) -> Result<String> {
+    let id = new_id();
+    let seq: i64 = match seq {
+        Some(seq) => {
+            conn.execute("UPDATE projects SET next_seq = MAX(next_seq, ?1 + 1) WHERE id = ?2", params![seq, project_id])?;
+            seq
+        }
+        None => conn.query_row(
+            "UPDATE projects SET next_seq = next_seq + 1 WHERE id = ?1 RETURNING next_seq - 1",
+            [project_id],
+            |r| r.get(0),
+        )?,
+    };
+    let order: f64 = conn.query_row(
+        "SELECT COALESCE(MAX(sort_order), 0) + 1 FROM work_items WHERE project_id = ?1",
+        [project_id],
+        |r| r.get(0),
+    )?;
+    conn.execute(
+        "INSERT INTO work_items (id, project_id, seq, type, title, state_id, sort_order, created_at, updated_at)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?8)",
+        params![id, project_id, seq, kind.as_str(), title, state_id, order, now()],
+    )?;
+    Ok(id)
+}
+
+/// Soft-deletes one work item: children move up to its parent and its dependencies go.
+pub(crate) fn soft_delete(conn: &Connection, item_id: &str, source: ChangeSource) -> Result<()> {
+    let raw = raw(conn, item_id)?;
+    conn.execute("UPDATE work_items SET parent_id = ?1 WHERE parent_id = ?2", params![raw.item.parent_id, item_id])?;
+    conn.execute("DELETE FROM dependencies WHERE predecessor_id = ?1 OR successor_id = ?1", [item_id])?;
+    conn.execute("UPDATE work_items SET deleted_at = ?1, updated_at = ?1 WHERE id = ?2", params![now(), item_id])?;
+    record(conn, item_id, &raw.project_id, "deleted", Some(&raw.item.title), None, source)
 }
 
 pub(crate) fn record(
