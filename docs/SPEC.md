@@ -449,15 +449,18 @@ Minimal: black and gray text on white, a single accent color (indigo) used only 
 | Token | Light | Use |
 | --- | --- | --- |
 | `--text` | #18181B | Body text, primary button (black background) |
+| `--text-secondary` | #52525B | Inactive sidebar items, labels a step below body text |
 | `--text-muted` | #71717A | Secondary text, task keys, dates |
 | `--bg` | #FFFFFF | Content background |
 | `--bg-subtle` | #FAFAFA | Sidebar, weekends on timelines |
 | `--hover` | #F4F4F5 | Selected row, segmented-control track |
 | `--border` | #EDEDEF | Row rules, card borders |
+| `--border-strong` | #E4E4E7 | Inputs and the search box |
 | `--accent` | #4F46E5 | Progress, burndown, today line, Done state |
 | `--accent-soft` | #EEEDFD | Team planner cards, unfinished part of Gantt bars |
 | `--warning` | #B45309 | "today", In progress, over estimate |
 | `--danger` | #DC2626 | Overdue, overload, sync errors (text only) |
+| `--success` | #16A34A | Only the "On track" project status dot |
 
 Dark mode: background `#0E0E10`, text `#EDEDEF`, accent lightened to `#818CF8`.
 

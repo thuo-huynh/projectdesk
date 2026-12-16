@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 
@@ -9,7 +9,7 @@ import { Providers } from "./Providers";
 const sampleProject: ProjectSummary = {
   id: "p1",
   key: "MBK",
-  name: "Mobile Banking · Release 1.0",
+  name: "Mobile Banking · ABC Bank",
   client: "ABC Bank",
   status: "on_track",
   startDate: "2026-12-01",
@@ -44,7 +44,7 @@ test("the sidebar moves between the main sections", async () => {
 test("the overview shows the project from the backend", async () => {
   renderApp();
 
-  expect(await screen.findByRole("heading", { level: 1, name: "Mobile Banking · Release 1.0" })).toBeInTheDocument();
+  expect(await screen.findByRole("heading", { level: 1, name: "Mobile Banking · ABC Bank" })).toBeInTheDocument();
   expect(screen.getByText("Client: ABC Bank")).toBeInTheDocument();
   expect(screen.getByText("On track")).toBeInTheDocument();
 });
@@ -68,4 +68,10 @@ test("the chosen theme applies at once and is remembered next time the app opens
 
   expect(document.documentElement).toHaveAttribute("data-theme", "dark");
   expect(screen.getByRole("radio", { name: "Dark" })).toBeChecked();
+});
+
+test("the sidebar shows the current project in the project switcher", async () => {
+  renderApp({ path: "/tasks" });
+  const nav = screen.getByRole("navigation");
+  expect(await within(nav).findByRole("button", { name: /switch project/i })).toHaveTextContent("Mobile Banking · ABC Bank");
 });

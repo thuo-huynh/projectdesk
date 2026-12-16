@@ -14,7 +14,8 @@ fn seeding_an_empty_store_adds_the_sample_project() {
     let projects = store.projects().unwrap();
     assert_eq!(projects.len(), 1);
     assert_eq!(projects[0].key, "MBK");
-    assert_eq!(projects[0].name, "Mobile Banking · Release 1.0");
+    assert_eq!(projects[0].id, "0193f2a1-7c4e-7b10-9d2f-5a6e1c0b8f31", "same project id as the sample workbook's _meta sheet");
+    assert_eq!(projects[0].name, "Mobile Banking · ABC Bank");
     assert_eq!(projects[0].client.as_deref(), Some("ABC Bank"));
     assert_eq!(projects[0].start_date.as_deref(), Some("2026-12-01"));
     assert_eq!(projects[0].end_date.as_deref(), Some("2027-01-08"));
@@ -126,4 +127,15 @@ fn data_survives_closing_and_reopening_the_database_file() {
     assert_eq!(project.key, "MBK");
     assert_eq!(reopened.work_items(&project.id).unwrap().len(), 19);
     assert_eq!(reopened.schema_version().unwrap(), Store::latest_schema_version());
+}
+
+#[test]
+fn the_sample_epic_has_no_stored_progress_so_it_is_derived_from_its_children() {
+    let mut store = Store::open_in_memory().unwrap();
+    store.seed_sample_if_empty().unwrap();
+    let project = &store.projects().unwrap()[0];
+    let items = store.work_items(&project.id).unwrap();
+    let epic = items.iter().find(|i| i.key == "MBK-1").unwrap();
+    assert_eq!(epic.kind, WorkItemType::Epic);
+    assert_eq!(epic.progress, None);
 }

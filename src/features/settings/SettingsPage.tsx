@@ -13,11 +13,11 @@ export function SettingsPage() {
       <PageTitle>{t("settings.title")}</PageTitle>
       <fieldset className="mt-9 border-0 p-0">
         <legend className="mb-2 text-sm font-semibold">{t("settings.theme")}</legend>
-        <div className="inline-flex gap-0.5 rounded-[7px] bg-hover p-0.5">
+        <div className="inline-flex gap-0.5 rounded-lg bg-hover p-0.5">
           {themes.map((value) => (
             <label
               key={value}
-              className={`cursor-pointer rounded-[5px] px-3 py-1 text-[13px] font-medium ${
+              className={`cursor-pointer rounded-md px-3 py-1 text-[13px] font-medium ${
                 theme === value ? "bg-bg text-text shadow-sm" : "text-text-muted"
               }`}
             >
