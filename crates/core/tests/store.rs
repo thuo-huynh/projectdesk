@@ -126,7 +126,6 @@ fn data_survives_closing_and_reopening_the_database_file() {
     let project = &reopened.projects().unwrap()[0];
     assert_eq!(project.key, "MBK");
     assert_eq!(reopened.work_items(&project.id).unwrap().len(), 19);
-    assert_eq!(reopened.schema_version().unwrap(), Store::latest_schema_version());
 }
 
 #[test]

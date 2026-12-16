@@ -1,10 +1,17 @@
-//! ProjectDesk domain and storage. See CONTEXT.md for the vocabulary and
-//! docs/adr/0002 for why this crate has no Tauri dependency.
+//! ProjectDesk's domain and storage. No Tauri dependency (docs/adr/0002).
 
+mod deps;
 mod domain;
+mod health;
+mod items;
+mod members;
 mod migrations;
+mod planner;
+mod projects;
 mod seed;
+mod sprints;
 mod store;
+mod views;
 
-pub use domain::{Member, State, StateGroup, WorkItem, WorkItemType};
-pub use store::{Error, ProjectSummary, Store};
+pub use domain::*;
+pub use store::{Error, Result, Store};

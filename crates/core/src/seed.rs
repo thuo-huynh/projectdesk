@@ -2,7 +2,8 @@
 
 use rusqlite::{params, Transaction};
 
-use crate::domain::{WorkItemType, DEFAULT_STATES};
+use crate::domain::WorkItemType;
+use crate::projects::insert_default_states;
 use crate::store::new_id;
 
 const NOW: &str = "2026-12-15T10:42:00+07:00";
@@ -142,15 +143,22 @@ pub(crate) fn insert_sample(tx: &Transaction) -> rusqlite::Result<()> {
             )?;
         }
     }
-    Ok(())
-}
-
-/// Gives a project the five default states, in workflow order.
-pub(crate) fn insert_default_states(tx: &Transaction, project_id: &str) -> rusqlite::Result<()> {
-    for (order, (name, group, color, is_default)) in DEFAULT_STATES.iter().enumerate() {
+    // Everything planned for Release 1.0 sits under the epic; the two backlog ideas do not.
+    tx.execute(
+        "UPDATE work_items SET parent_id = (SELECT id FROM work_items WHERE project_id = ?1 AND seq = 1)
+         WHERE project_id = ?1 AND seq NOT IN (1, 12, 13)",
+        [project_id],
+    )?;
+    // Sprint 4's burndown so far, rebuilt from when each of its work items was actually finished.
+    for day in 7..=15 {
         tx.execute(
-            "INSERT INTO states (id, project_id, name, grp, color, sort_order, is_default) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
-            params![new_id(), project_id, name, group.as_str(), color, order as f64, is_default],
+            "INSERT INTO cycle_snapshots (cycle_id, day, total_points, done_points, total_items, done_items)
+             SELECT c.id, ?2, COALESCE(SUM(w.estimate_points), 0),
+                    COALESCE(SUM(CASE WHEN w.completed_at <= ?2 THEN w.estimate_points END), 0),
+                    COUNT(w.id), COUNT(CASE WHEN w.completed_at <= ?2 THEN 1 END)
+             FROM cycles c JOIN work_items w ON w.cycle_id = c.id AND w.type NOT IN ('epic', 'milestone')
+             WHERE c.project_id = ?1 AND c.name = 'Sprint 4'",
+            params![project_id, format!("2026-12-{day:02}")],
         )?;
     }
     Ok(())

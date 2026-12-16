@@ -3,7 +3,10 @@
 
 use rusqlite::Connection;
 
-const MIGRATIONS: &[&str] = &[include_str!("../migrations/0001_init.sql")];
+const MIGRATIONS: &[&str] = &[
+    include_str!("../migrations/0001_init.sql"),
+    include_str!("../migrations/0002_views_and_settings.sql"),
+];
 
 /// Applies every migration newer than the database's `user_version`, each in its own transaction.
 pub(crate) fn run(conn: &mut Connection) -> rusqlite::Result<()> {
@@ -15,8 +18,4 @@ pub(crate) fn run(conn: &mut Connection) -> rusqlite::Result<()> {
         tx.commit()?;
     }
     Ok(())
-}
-
-pub(crate) fn latest_version() -> usize {
-    MIGRATIONS.len()
 }
