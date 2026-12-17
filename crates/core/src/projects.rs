@@ -173,7 +173,11 @@ impl Store {
         match change {
             StateChange::Name(name) => {
                 let name = self.check_state_name(&project_id, &name, Some(state_id))?;
-                self.conn.execute("UPDATE states SET name = ?1 WHERE id = ?2", params![name, state_id])?;
+                let tx = self.conn.transaction()?;
+                tx.execute("UPDATE states SET name = ?1 WHERE id = ?2", params![name, state_id])?;
+                // Every row in that state now reads differently in the linked workbook.
+                tx.execute("UPDATE work_items SET updated_at = ?1 WHERE state_id = ?2", params![now(), state_id])?;
+                tx.commit()?;
             }
             StateChange::Group(group) => {
                 self.conn.execute("UPDATE states SET grp = ?1 WHERE id = ?2", params![group.as_str(), state_id])?;

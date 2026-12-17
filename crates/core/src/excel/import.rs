@@ -239,8 +239,8 @@ impl Store {
             let tx = self.conn.unchecked_transaction()?;
             let names = super::sync::Names::load(self, &project_id)?;
             let mut ids_by_old_key: HashMap<String, String> = HashMap::new();
-            let mut created: Vec<(String, Values)> = Vec::new();
-            for (_, key, values) in &ok {
+            let mut created: Vec<(u32, String, Values)> = Vec::new();
+            for (row, key, values) in &ok {
                 let seq = key.as_deref().and_then(|k| k.rsplit('-').next()).and_then(|n| n.parse::<i64>().ok());
                 let title = values[&Field::Title].clone();
                 let kind = values.get(&Field::Type).and_then(|t| parse_type_label(t)).unwrap_or(WorkItemType::Task);
@@ -272,10 +272,10 @@ impl Store {
                     if let Some(k) = key {
                         ids_by_old_key.insert(k.to_uppercase(), id.clone());
                     }
-                    created.push((id, values.clone()));
+                    created.push((*row, id, values.clone()));
                 }
             }
-            for (id, values) in &created {
+            for (_, id, values) in &created {
                 if let Some(keys) = values.get(&Field::DependsOn) {
                     for k in keys.split(',').map(|s| s.trim().to_uppercase()).filter(|s| !s.is_empty()) {
                         if let Some(pred) = ids_by_old_key.get(&k) {
@@ -287,7 +287,7 @@ impl Store {
             tx.commit()?;
 
             if request.link {
-                self.link_imported(&project_id, &path, &mut book, &request)?;
+                self.link_imported(&project_id, &path, &mut book, &request, &created, &ids_by_old_key)?;
             }
             Ok(())
         })();
@@ -299,19 +299,32 @@ impl Store {
         self.project(&project_id)
     }
 
-    /// Links an imported file: adds a Key column when missing (after a backup), writes the keys
-    /// and sets the baseline.
-    fn link_imported(&mut self, project_id: &str, path: &Path, book: &mut umya_spreadsheet::Workbook, request: &ImportRequest) -> Result<()> {
+    /// Links an imported file: adds a Key column when missing (after a backup), writes each row's
+    /// key and its Depends on with the app's keys, and sets the baseline to what the sheet now holds.
+    fn link_imported(
+        &mut self,
+        project_id: &str,
+        path: &Path,
+        book: &mut umya_spreadsheet::Workbook,
+        request: &ImportRequest,
+        created: &[(u32, String, Values)],
+        ids_by_old_key: &HashMap<String, String>,
+    ) -> Result<()> {
         check_not_open_in_excel(path)?;
         if request.header_row != 1 {
             return invalid("To link the file for sync, its header must be in row 1");
         }
         let items = self.work_items(project_id)?;
+        let key_of: HashMap<&str, &str> = items.iter().map(|i| (i.id.as_str(), i.key.as_str())).collect();
+        let new_key_of_old: HashMap<&str, &str> =
+            ids_by_old_key.iter().filter_map(|(old, id)| key_of.get(id.as_str()).map(|k| (old.as_str(), *k))).collect();
         let mut mapping = request.mapping.clone();
         let key_col = match mapping.iter().find(|m| m.field == Field::Key) {
             Some(m) => m.column,
             None => {
-                book.insert_new_column(&request.sheet, "A", 1);
+                // The sheet's own method: umya's workbook-level insert also shifts the cells of
+                // every other sheet, which would move the user's own sheets one column right.
+                book.sheet_by_name_mut(&request.sheet).expect("sheet read above").insert_new_column("A", 1);
                 for m in mapping.iter_mut() {
                     m.column += 1;
                 }
@@ -319,20 +332,29 @@ impl Store {
                 1
             }
         };
+        let columns: BTreeMap<Field, u32> = mapping.iter().map(|m| (m.field, m.column)).collect();
         let ws = book.sheet_by_name_mut(&request.sheet).expect("sheet read above");
         ws.cell_mut((key_col, request.header_row)).set_value_string("Key");
-        let title_col = mapping.iter().find(|m| m.field == Field::Title).map(|m| m.column).expect("Title is mapped");
-        // Match rows to the created items in order of their titles' appearance.
-        let mut remaining: Vec<&crate::domain::WorkItem> = items.iter().collect();
-        let (_, max_row) = ws.highest_column_and_row();
-        for row in request.header_row + 1..=max_row {
-            let title = cell_text(ws, title_col, row);
-            if title.is_empty() {
-                continue;
+        // Each row gets the key of the work item it created, so repeated titles cannot swap keys.
+        let mut baseline: Vec<(&str, Values)> = Vec::new();
+        for (row, id, _) in created {
+            let Some(key) = key_of.get(id.as_str()) else { continue };
+            ws.cell_mut((key_col, *row)).set_value_string(*key);
+            if let Some(&col) = columns.get(&Field::DependsOn) {
+                let old = cell_text(ws, col, *row);
+                if !old.is_empty() {
+                    let renamed: Vec<&str> = old
+                        .split(',')
+                        .map(str::trim)
+                        .filter(|k| !k.is_empty())
+                        .map(|k| new_key_of_old.get(k.to_uppercase().as_str()).copied().unwrap_or(k))
+                        .collect();
+                    ws.cell_mut((col, *row)).set_value_string(renamed.join(", "));
+                }
             }
-            if let Some(pos) = remaining.iter().position(|i| i.title == title) {
-                let item = remaining.remove(pos);
-                ws.cell_mut((key_col, row)).set_value_string(item.key.as_str());
+            // The common base for the next sync is the row as the file now holds it.
+            if let Ok(values) = row_values(ws, *row, &columns) {
+                baseline.push((key, values));
             }
         }
         backup(path)?;
@@ -341,14 +363,11 @@ impl Store {
             let ws = book.sheet_by_name(&request.sheet).expect("sheet");
             mapping.iter().map(|m| (normalise_header(&cell_text(ws, m.column, request.header_row)), m.field)).collect()
         };
-        let predecessors = self.predecessor_keys(project_id)?;
         let tx = self.conn.transaction()?;
-        for item in &items {
-            let values = super::values::app_values(item, &predecessors);
-            let values: Values = values.into_iter().filter(|(f, _)| mapping.iter().any(|m| m.field == *f)).collect();
+        for (key, values) in &baseline {
             tx.execute(
                 "INSERT OR REPLACE INTO sync_baseline (project_id, item_key, values_json) VALUES (?1, ?2, ?3)",
-                params![project_id, item.key, serde_json::to_string(&values).expect("values serialise")],
+                params![project_id, key, serde_json::to_string(values).expect("values serialise")],
             )?;
         }
         tx.execute(

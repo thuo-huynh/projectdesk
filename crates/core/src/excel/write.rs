@@ -1,7 +1,7 @@
 //! Writing the workbook: Work items rows and the generated Timeline, Summary, Guide, _lists and _meta
 //! sheets (SPEC 6.1). Generated sheets are rewritten in place on every sync, so their order is kept.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use umya_spreadsheet::{
     ConditionalFormatValues, ConditionalFormatting, ConditionalFormattingRule, DataValidation, DataValidationValues,
@@ -232,10 +232,40 @@ pub(crate) fn write_updated(sheet: &mut Worksheet, row: u32, item: &WorkItem, ot
     }
 }
 
+const GENERATED: [&str; 5] = [TIMELINE, SUMMARY, GUIDE, LISTS, META];
+
+/// The generated sheets the app may write in this workbook: ones it wrote before (listed in its
+/// `_meta`) and names that are still free. A sheet of the user's that happens to have one of these
+/// names, or the synced sheet itself, is never touched.
+fn owned_sheets(book: &Workbook, synced: &str) -> BTreeSet<&'static str> {
+    let meta = book.sheet_by_name(META).ok();
+    // Only a `_meta` the app wrote starts with its project id. Without one, the app wrote nothing.
+    let meta_is_ours = meta.is_some_and(|m| super::values::cell_text(m, 1, 1) == "project_id");
+    let listed: Option<Vec<String>> = meta.filter(|_| meta_is_ours).and_then(|m| {
+        let (_, max_row) = m.highest_column_and_row();
+        (1..=max_row)
+            .find(|r| super::values::cell_text(m, 1, *r) == "generated")
+            .map(|r| super::values::cell_text(m, 2, r).split(',').map(|s| s.trim().to_string()).collect())
+    });
+    GENERATED
+        .into_iter()
+        .filter(|name| *name != synced)
+        .filter(|name| {
+            book.sheet_by_name(name).is_err()
+                || (meta_is_ours
+                    && (*name == META
+                        // Files written before the list existed: the app made all of them.
+                        || listed.as_ref().is_none_or(|l| l.iter().any(|x| x == name))))
+        })
+        .collect()
+}
+
 /// Rewrites the computed columns of every data row, the Work items rules and dropdowns, and the
-/// generated sheets.
+/// generated sheets the app owns.
 pub(crate) fn refresh_generated(book: &mut Workbook, ctx: &Context) {
-    for name in [TIMELINE, SUMMARY, GUIDE, LISTS, META] {
+    let owned = owned_sheets(book, ctx.sheet);
+    // In sheet order (Timeline, Summary, Guide, _lists, _meta), not the set's.
+    for name in GENERATED.iter().filter(|n| owned.contains(*n)) {
         sheet_mut(book, name);
     }
     let (columns, others) = {
@@ -297,7 +327,26 @@ pub(crate) fn refresh_generated(book: &mut Workbook, ctx: &Context) {
         }
     }
 
-    write_lists(book, ctx);
+    if owned.contains(LISTS) {
+        write_lists(book, ctx);
+        add_dropdowns(book, ctx, &columns);
+    }
+    if owned.contains(TIMELINE) {
+        write_timeline(book, ctx, &columns, &others, last_row);
+    }
+    if owned.contains(SUMMARY) {
+        write_summary(book, ctx, &columns, &others);
+    }
+    if owned.contains(GUIDE) {
+        write_guide(book);
+    }
+    if owned.contains(META) {
+        write_meta(book, ctx, &owned);
+    }
+}
+
+/// Status, Type, Assignee and Sprint dropdowns from the `_lists` sheet.
+fn add_dropdowns(book: &mut Workbook, ctx: &Context, columns: &BTreeMap<Field, u32>) {
     let sheet = book.sheet_by_name_mut(ctx.sheet).expect("Work items sheet");
     let mut dvs = DataValidations::default();
     for (field, list_col, count) in [
@@ -319,11 +368,6 @@ pub(crate) fn refresh_generated(book: &mut Workbook, ctx: &Context) {
         }
     }
     sheet.set_data_validations(dvs);
-
-    write_timeline(book, ctx, &columns, &others, last_row);
-    write_summary(book, ctx, &columns, &others);
-    write_guide(book);
-    write_meta(book, ctx);
 }
 
 fn write_lists(book: &mut Workbook, ctx: &Context) {
@@ -345,9 +389,10 @@ fn write_lists(book: &mut Workbook, ctx: &Context) {
     sheet.set_sheet_state("hidden".into());
 }
 
-fn write_meta(book: &mut Workbook, ctx: &Context) {
+fn write_meta(book: &mut Workbook, ctx: &Context, owned: &BTreeSet<&str>) {
     let sheet = sheet_mut(book, META);
     clear(sheet);
+    let generated = GENERATED.iter().filter(|n| owned.contains(*n)).copied().collect::<Vec<_>>().join(",");
     let rows = [
         ("project_id", ctx.project.id.clone()),
         ("project_key", ctx.project.key.clone()),
@@ -355,6 +400,7 @@ fn write_meta(book: &mut Workbook, ctx: &Context) {
         ("sheet", ctx.sheet.to_string()),
         ("key_column", "Key".to_string()),
         ("last_sync", now()),
+        ("generated", generated),
     ];
     for (n, (k, v)) in rows.iter().enumerate() {
         text(sheet, 1, n as u32 + 1, k);

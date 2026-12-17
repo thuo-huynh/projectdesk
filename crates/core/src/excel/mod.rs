@@ -307,8 +307,8 @@ impl Store {
         tx.execute(
             "INSERT INTO sync_links (project_id, file_path, column_map, last_sync_at, last_file_hash)
              VALUES (?1, ?2, '{}', ?3, ?4)
-             ON CONFLICT (project_id) DO UPDATE SET file_path = excluded.file_path, last_sync_at = excluded.last_sync_at,
-               last_file_hash = excluded.last_file_hash",
+             ON CONFLICT (project_id) DO UPDATE SET file_path = excluded.file_path, sheet_name = 'Work items',
+               column_map = '{}', last_sync_at = excluded.last_sync_at, last_file_hash = excluded.last_file_hash",
             params![project_id, path.to_string_lossy(), now(), file_hash(&bytes)],
         )?;
         tx.commit()?;
