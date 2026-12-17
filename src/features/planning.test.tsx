@@ -17,12 +17,15 @@ describe("Timeline (phase 5)", () => {
 
     fireEvent.pointerDown(bar, { clientX: 100, clientY: 10, pointerId: 1 });
     fireEvent.pointerMove(grid, { clientX: 100 + 28 * 10, clientY: 10, pointerId: 1 });
+    // The actual bar stays put; an outline shows where the plan goes.
+    expect(within(grid).getByLabelText(/^MBK-1 from/)).toBe(bar);
+    expect(within(grid).getByLabelText("New plan for MBK-1")).toBeInTheDocument();
     fireEvent.pointerUp(grid, { clientX: 100 + 28 * 10, clientY: 10, pointerId: 1 });
 
     await waitFor(() => expect(callsTo(api, "moveWorkItem")).toEqual([["i1", "2026-12-24", "2026-12-25"]]));
     const i3 = () => api.data.items.find((i) => i.id === "i3")!;
     expect(i3().plannedStart).toBe("2026-12-26");
-    expect(await screen.findByText("Moved MBK-1 and pushed 1 tasks after it")).toBeInTheDocument();
+    expect(await screen.findByText("Moved the plan of MBK-1 and pushed 1 tasks after it")).toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "Undo" }));
     await waitFor(() => expect(i3().plannedStart).toBe("2026-12-10"));

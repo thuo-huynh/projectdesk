@@ -108,7 +108,11 @@ export function TimelineView({ items }: { items: WorkItem[] }) {
     const shifts = await act((a) => a.moveWorkItem(i.id, start ?? null, end ?? null));
     if (shifts?.length) {
       const pushed = shifts.length - 1;
-      pushUndo(pushed > 0 ? t("timeline.movedWithSuccessors", { key: i.key, count: pushed }) : t("timeline.moved", { key: i.key }), () => api.undoShifts(shifts));
+      const started = !!i.actualStart && i.kind !== "milestone";
+      const message = started
+        ? pushed > 0 ? t("timeline.movedPlanWithSuccessors", { key: i.key, count: pushed }) : t("timeline.movedPlan", { key: i.key })
+        : pushed > 0 ? t("timeline.movedWithSuccessors", { key: i.key, count: pushed }) : t("timeline.moved", { key: i.key });
+      pushUndo(message, () => api.undoShifts(shifts));
     }
   };
 
@@ -203,6 +207,7 @@ export function TimelineView({ items }: { items: WorkItem[] }) {
             const s = isParent ? parentSpan(item) : span(item, today);
             const dx = offset(item);
             const started = !!item.actualStart && item.kind !== "milestone";
+            const dragging = !!drag && drag.item.id === item.id && drag.mode !== "link";
             const late = started && item.plannedEnd && s && s.end > item.plannedEnd ? item.plannedEnd : null;
             return (
               <div key={item.id} role="row" aria-label={`${item.key} ${item.title}`} className="absolute right-0 left-0 border-b border-border/60" style={{ top, height: ROW }}>
@@ -233,17 +238,32 @@ export function TimelineView({ items }: { items: WorkItem[] }) {
                     ) : (
                       <>
                         {started && item.plannedStart && item.plannedEnd && (item.plannedStart !== s.start || item.plannedEnd !== s.end) && (
-                          <div className="absolute top-[25px] h-0.5 rounded bg-border-strong" style={{ left: x(item.plannedStart) + dx, width: (daysBetween(item.plannedStart, item.plannedEnd) + 1) * dw }} />
+                          <div className="absolute top-[25px] h-0.5 rounded bg-border-strong" style={{ left: x(item.plannedStart), width: (daysBetween(item.plannedStart, item.plannedEnd) + 1) * dw }} />
+                        )}
+                        {/* A started task's bar is its actual period, which a drag never changes: an outline shows where the plan goes. */}
+                        {started && dragging && item.plannedStart && item.plannedEnd && (
+                          <div
+                            aria-label={t("timeline.newPlan", { key: item.key })}
+                            className="pointer-events-none absolute top-[6px] h-5 rounded border border-dashed border-accent"
+                            style={{
+                              left: x(item.plannedStart) + (drag.mode === "end" ? 0 : dx),
+                              width: Math.max(dw, (daysBetween(item.plannedStart, item.plannedEnd) + 1) * dw + (drag.mode === "end" ? dx : drag.mode === "start" ? -dx : 0)),
+                            }}
+                          />
                         )}
                         <div
                           aria-label={t("timeline.bar", { key: item.key, start: formatDate(s.start), end: formatDate(s.end) })}
                           onPointerDown={(e) => startDrag(e, item, "move")}
-                          title={t("timeline.barHint", { title: item.title })}
+                          title={started ? t("timeline.startedHint", { title: item.title }) : t("timeline.barHint", { title: item.title })}
                           className={`group absolute top-[8px] h-4 cursor-grab rounded active:cursor-grabbing ${started ? "bg-accent" : "bg-accent-soft"}`}
-                          style={{
-                            left: x(s.start) + (drag?.item.id === item.id && drag.mode === "end" ? 0 : dx),
-                            width: Math.max(dw, (daysBetween(s.start, s.end) + 1) * dw + (drag?.item.id === item.id ? (drag.mode === "end" ? dx : drag.mode === "start" ? -dx : 0) : 0)),
-                          }}
+                          style={
+                            started
+                              ? { left: x(s.start), width: Math.max(dw, (daysBetween(s.start, s.end) + 1) * dw) }
+                              : {
+                                  left: x(s.start) + (dragging && drag.mode === "end" ? 0 : dx),
+                                  width: Math.max(dw, (daysBetween(s.start, s.end) + 1) * dw + (dragging ? (drag.mode === "end" ? dx : drag.mode === "start" ? -dx : 0) : 0)),
+                                }
+                          }
                         >
                           {late && <div className="absolute top-0 right-0 bottom-0 rounded-r bg-danger/70" style={{ width: daysBetween(late, s.end) * dw }} />}
                           <span aria-hidden title={t("timeline.edgeHint")} onPointerDown={(e) => startDrag(e, item, "start")} className="absolute top-0.5 bottom-0.5 left-0 w-1.5 cursor-ew-resize rounded-sm bg-text-secondary opacity-0 group-hover:opacity-60" />
