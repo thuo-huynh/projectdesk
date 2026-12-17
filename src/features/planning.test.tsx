@@ -32,6 +32,17 @@ describe("Timeline (phase 5)", () => {
     expect(api.data.items.find((i) => i.id === "i1")!.plannedStart).toBe("2026-12-14");
   });
 
+  test("Ctrl + mouse wheel zooms the timeline out and back in", async () => {
+    localStorage.setItem("projectdesk.tasksView", "timeline");
+    renderApp({ api: fakeApi(), path: "/tasks" });
+    const grid = await screen.findByRole("grid", { name: "Timeline" });
+    const zoom = screen.getByRole("radiogroup", { name: "Zoom" });
+    fireEvent.wheel(grid, { deltaY: 100, ctrlKey: true });
+    expect(within(zoom).getByRole("radio", { name: "Week" })).toBeChecked();
+    fireEvent.wheel(grid, { deltaY: -100, ctrlKey: true });
+    expect(within(zoom).getByRole("radio", { name: "Day" })).toBeChecked();
+  });
+
   test("a dependency that would make a cycle is refused with a message", async () => {
     const user = userEvent.setup();
     renderApp({ path: "/tasks" });

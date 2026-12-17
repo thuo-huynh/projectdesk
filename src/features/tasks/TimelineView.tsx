@@ -1,7 +1,7 @@
 // The Timeline (SPEC 4.6): task list on the left, day grid on the right. Drag a bar to move it,
 // drag an edge to resize, drag the dot at a bar's end onto another bar to add a dependency.
 // Moving pushes successors (in the core) and offers Undo.
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 import { useDependencies } from "../../app/data";
 import { useApi } from "../../app/Providers";
@@ -13,6 +13,7 @@ import { addDays, dayOfMonth, daysBetween, formatDate, formatMonth, isWeekend, m
 
 type Zoom = "day" | "week" | "month" | "quarter";
 const DAY_WIDTH: Record<Zoom, number> = { day: 28, week: 14, month: 5, quarter: 2 };
+const ZOOMS: Zoom[] = ["day", "week", "month", "quarter"];
 const ROW = 32;
 const LEFT = 300;
 
@@ -43,6 +44,18 @@ export function TimelineView({ items }: { items: WorkItem[] }) {
   const [drag, setDrag] = useState<Drag | null>(null);
   const chart = useRef<HTMLDivElement>(null);
   const dw = DAY_WIDTH[zoom];
+  // Ctrl + mouse wheel (or a trackpad pinch) zooms the chart instead of the whole page.
+  useEffect(() => {
+    const node = chart.current;
+    if (!node) return;
+    const onWheel = (e: WheelEvent) => {
+      if (!e.ctrlKey) return;
+      e.preventDefault();
+      setZoom((z) => ZOOMS[Math.min(ZOOMS.length - 1, Math.max(0, ZOOMS.indexOf(z) + (e.deltaY > 0 ? 1 : -1)))]!);
+    };
+    node.addEventListener("wheel", onWheel, { passive: false });
+    return () => node.removeEventListener("wheel", onWheel);
+  }, []);
 
   const { rows, unscheduled, parents } = useMemo(() => {
     const byId = new Map(items.map((i) => [i.id, i]));
