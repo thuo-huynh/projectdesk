@@ -222,7 +222,8 @@ export function TimelineView({ items }: { items: WorkItem[] }) {
                         role="img"
                         aria-label={t("timeline.milestoneOn", { key: item.key, date: formatDate(s.end) })}
                         onPointerDown={(e) => startDrag(e, item, "move")}
-                        className="absolute top-[11px] cursor-grab"
+                        title={t("timeline.milestoneHint", { title: item.title, date: formatDate(s.end) })}
+                        className="absolute top-[11px] cursor-grab active:cursor-grabbing"
                         style={{ left: x(s.end) + dw / 2 - 5 + dx }}
                       >
                         <Diamond />
@@ -237,19 +238,21 @@ export function TimelineView({ items }: { items: WorkItem[] }) {
                         <div
                           aria-label={t("timeline.bar", { key: item.key, start: formatDate(s.start), end: formatDate(s.end) })}
                           onPointerDown={(e) => startDrag(e, item, "move")}
-                          className={`absolute top-[8px] h-4 cursor-grab rounded ${started ? "bg-accent" : "bg-accent-soft"}`}
+                          title={t("timeline.barHint", { title: item.title })}
+                          className={`group absolute top-[8px] h-4 cursor-grab rounded active:cursor-grabbing ${started ? "bg-accent" : "bg-accent-soft"}`}
                           style={{
                             left: x(s.start) + (drag?.item.id === item.id && drag.mode === "end" ? 0 : dx),
                             width: Math.max(dw, (daysBetween(s.start, s.end) + 1) * dw + (drag?.item.id === item.id ? (drag.mode === "end" ? dx : drag.mode === "start" ? -dx : 0) : 0)),
                           }}
                         >
                           {late && <div className="absolute top-0 right-0 bottom-0 rounded-r bg-danger/70" style={{ width: daysBetween(late, s.end) * dw }} />}
-                          <span aria-hidden onPointerDown={(e) => startDrag(e, item, "start")} className="absolute top-0 bottom-0 left-0 w-1.5 cursor-ew-resize" />
-                          <span aria-hidden onPointerDown={(e) => startDrag(e, item, "end")} className="absolute top-0 right-0 bottom-0 w-1.5 cursor-ew-resize" />
+                          <span aria-hidden title={t("timeline.edgeHint")} onPointerDown={(e) => startDrag(e, item, "start")} className="absolute top-0.5 bottom-0.5 left-0 w-1.5 cursor-ew-resize rounded-sm bg-text-secondary opacity-0 group-hover:opacity-60" />
+                          <span aria-hidden title={t("timeline.edgeHint")} onPointerDown={(e) => startDrag(e, item, "end")} className="absolute top-0.5 bottom-0.5 right-0 w-1.5 cursor-ew-resize rounded-sm bg-text-secondary opacity-0 group-hover:opacity-60" />
                           <span
                             role="button"
                             aria-label={t("timeline.link", { key: item.key })}
                             onPointerDown={(e) => startDrag(e, item, "link")}
+                            title={t("timeline.linkHint")}
                             className="absolute top-1 -right-3 size-2 cursor-crosshair rounded-full border border-accent bg-bg"
                           />
                         </div>

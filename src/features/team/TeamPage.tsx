@@ -233,8 +233,9 @@ export function TeamPage() {
                   };
                   if (item.kind === "milestone")
                     return (
-                      <span key={item.id} role="button" tabIndex={0} aria-label={t("timeline.milestoneOn", { key: item.key, date: formatDate(e) })} onPointerDown={begin} onKeyDown={(k) => k.key === "Enter" && openItem(item.id)} className="absolute cursor-grab" style={{ left: x(e) + dw / 2 - 5 + dx, top: top + 9 }}>
+                      <span key={item.id} role="button" tabIndex={0} aria-label={t("timeline.milestoneOn", { key: item.key, date: formatDate(e) })} onPointerDown={begin} onKeyDown={(k) => k.key === "Enter" && openItem(item.id)} title={t("timeline.milestoneHint", { title: item.title, date: formatDate(e) })} className="absolute flex cursor-grab items-center gap-1.5 active:cursor-grabbing" style={{ left: x(e) + dw / 2 - 5 + dx, top: top + 6 }}>
                         <Diamond />
+                        <span className="max-w-28 truncate text-xs text-text-secondary">{item.title}</span>
                       </span>
                     );
                   const left = x(s < start ? start : s);
@@ -247,7 +248,8 @@ export function TeamPage() {
                       aria-label={t("team.card", { key: item.key, title: item.title })}
                       onPointerDown={begin}
                       onKeyDown={(k) => k.key === "Enter" && openItem(item.id)}
-                      className={`absolute flex h-7 cursor-grab items-center truncate rounded-md px-2.5 text-[13px] ${item.stateGroup === "completed" ? "bg-hover text-text-muted" : "bg-accent-soft text-text"} ${item.health === "overdue" ? "text-danger" : ""}`}
+                      title={t("team.cardHint", { title: item.title })}
+                      className={`absolute flex h-7 cursor-grab items-center active:cursor-grabbing truncate rounded-md px-2.5 text-[13px] ${item.stateGroup === "completed" ? "bg-hover text-text-muted" : "bg-accent-soft text-text"} ${item.health === "overdue" ? "text-danger" : ""}`}
                       style={{ left: left + 2 + dx, width: Math.max(dw - 4, right - left - 4), top }}
                     >
                       <span className="truncate">{item.title}</span>
