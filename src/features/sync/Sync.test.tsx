@@ -69,6 +69,48 @@ test("a locked file shows the error and offers to try again", async () => {
   expect(screen.getByRole("button", { name: "Try again" })).toBeInTheDocument();
 });
 
+test("a renamed Title column is mapped again and sync carries on (SPEC 6.4)", async () => {
+  const user = userEvent.setup();
+  const api = linkedApi({});
+  let remapped = false;
+  api.syncPreview = async () => {
+    if (!remapped) throw new Error("The Title column is missing. Reopen the column mapping.");
+    return { ...EMPTY_PLAN, upToDate: true };
+  };
+  api.linkedColumns = async () => ({ sheets: ["Work items", "Timeline"], sheet: "Work items", headers: ["Key", "Type", "Task name", "Status"], mapped: ["key", "type", null, "status"], missing: ["title"] });
+  const remaps: unknown[][] = [];
+  api.remapColumns = async (...args) => {
+    remaps.push(args);
+    remapped = true;
+    return { ...LINK };
+  };
+  renderApp({ api, path: "/excel" });
+
+  expect(await screen.findByRole("alert")).toHaveTextContent("The Title column is missing");
+  const save = await screen.findByRole("button", { name: "Save mapping" });
+  expect(save).toBeDisabled();
+  await user.selectOptions(screen.getByRole("combobox", { name: "Field for column Task name" }), "Title");
+  await user.click(save);
+
+  expect(remaps).toEqual([["p1", "Work items", [{ column: 1, field: "key" }, { column: 2, field: "type" }, { column: 3, field: "title" }, { column: 4, field: "status" }]]]);
+  expect(await screen.findByText("Synced. Nothing changed on either side.")).toBeInTheDocument();
+});
+
+test("a renamed sheet is offered for mapping even when its columns match", async () => {
+  const user = userEvent.setup();
+  const api = linkedApi({});
+  api.syncPreview = async () => {
+    throw new Error('The sheet "Work items" is missing. Reopen the column mapping.');
+  };
+  api.linkedColumns = async () => ({ sheets: ["Tasks"], sheet: "Tasks", headers: ["Key", "Title"], mapped: ["key", "title"], missing: [] });
+  const remaps: unknown[][] = [];
+  api.remapColumns = async (...args) => (remaps.push(args), { ...LINK, sheetName: "Tasks" });
+  renderApp({ api, path: "/excel" });
+
+  await user.click(await screen.findByRole("button", { name: "Save mapping" }));
+  expect(remaps).toEqual([["p1", "Tasks", [{ column: 1, field: "key" }, { column: 2, field: "title" }]]]);
+});
+
 test("nothing changed on either side reads as Synced", async () => {
   renderApp({ api: linkedApi({ upToDate: true }, "synced"), path: "/excel" });
   expect(await screen.findByText("Synced. Nothing changed on either side.")).toBeInTheDocument();

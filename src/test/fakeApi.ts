@@ -454,6 +454,8 @@ export function fakeApi(data: Data = sampleData()): FakeApi {
     },
     syncPreview: async () => ({ ...EMPTY_PLAN, upToDate: true }),
     applySync: async () => ({ ...EMPTY_PLAN, upToDate: true }),
+    linkedColumns: async () => ({ sheets: ["Work items"], sheet: "Work items", headers: [], mapped: [], missing: [] }),
+    remapColumns: async (projectId) => clone(data.sync[projectId]!.link!),
     exportReport: async () => undefined,
     inspectWorkbook: async () => ({ sheets: [] }),
     importPreview: async () => ({ headers: [], guessed: [], rows: [], rowCount: 0, errors: [], newStatuses: [], newMembers: [], newSprints: [] }),

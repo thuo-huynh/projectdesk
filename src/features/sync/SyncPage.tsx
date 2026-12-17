@@ -6,10 +6,11 @@ import { useState } from "react";
 import { useApi } from "../../app/Providers";
 import { useAction, useProjectId, useWorkspace } from "../../app/workspace";
 import { PageTitle } from "../../components/PageTitle";
-import { Button } from "../../components/ui";
+import { Button, inputClass } from "../../components/ui";
 import { t } from "../../i18n";
 import type { Conflict, FieldChange, Resolution, SyncField, SyncPlan } from "../../lib/api";
 import { formatLongDate, formatTimestamp } from "../../lib/dates";
+import { FIELDS } from "./ImportWizard";
 
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -175,6 +176,66 @@ function Preview({ plan, onApplied }: { plan: SyncPlan; onApplied: (plan: SyncPl
   );
 }
 
+/** Maps the linked file's columns again when the sheet or its Key or Title column was renamed (SPEC 6.4). */
+function ColumnRemap({ projectId, linkedSheet, onSaved }: { projectId: string; linkedSheet: string; onSaved: () => void }) {
+  const api = useApi();
+  const act = useAction();
+  const [sheet, setSheet] = useState<string | null>(null);
+  const columns = useQuery({ queryKey: ["linkedColumns", projectId, sheet], queryFn: () => api.linkedColumns(projectId, sheet), retry: false, placeholderData: (prev) => prev });
+  const [mapping, setMapping] = useState<(SyncField | null)[] | null>(null);
+  // Nothing to map again when the linked sheet is there with its Key and Title columns.
+  if (!columns.data || (sheet === null && columns.data.sheet === linkedSheet && columns.data.missing.length === 0)) return null;
+  const current = mapping ?? columns.data.mapped;
+  const chosenSheet = sheet ?? columns.data.sheet;
+  const ready = current.includes("key") && current.includes("title");
+  const save = async () => {
+    const list = current.flatMap((field, i) => (field ? [{ column: i + 1, field }] : []));
+    if (await act((a) => a.remapColumns(projectId, chosenSheet, list))) onSaved();
+  };
+
+  return (
+    <div className="mt-6">
+      <p className="m-0 mb-3 text-[13px] text-text-secondary">{t("sync.remapHint")}</p>
+      {columns.data.sheets.length > 1 && (
+        <label className="mb-3 flex items-center gap-3 text-[13px]">
+          <span className="flex-1">{t("sync.remapSheet")}</span>
+          <select className={`${inputClass} w-48`} value={chosenSheet} onChange={(e) => (setSheet(e.target.value), setMapping(null))}>
+            {columns.data.sheets.map((s) => (
+              <option key={s}>{s}</option>
+            ))}
+          </select>
+        </label>
+      )}
+      {columns.data.headers.map((header, i) =>
+        header ? (
+          <div key={i} className="flex items-center gap-3 border-b border-border py-1.5 text-[13px]">
+            <span className="min-w-0 flex-1 truncate">{header}</span>
+            <select
+              aria-label={t("import.mapColumn", { header })}
+              className={`${inputClass} w-48`}
+              value={current[i] ?? ""}
+              onChange={(e) => {
+                const field = (e.target.value || null) as SyncField | null;
+                setMapping(current.map((f, n) => (n === i ? field : f === field ? null : f)));
+              }}
+            >
+              <option value="">{t("import.ignore")}</option>
+              {FIELDS.map((f) => (
+                <option key={f} value={f}>
+                  {fieldLabel(f)}
+                </option>
+              ))}
+            </select>
+          </div>
+        ) : null,
+      )}
+      <Button variant="primary" className="mt-4" disabled={!ready} onClick={save}>
+        {t("sync.saveMapping")}
+      </Button>
+    </div>
+  );
+}
+
 export function SyncPage() {
   const api = useApi();
   const act = useAction();
@@ -288,6 +349,7 @@ export function SyncPage() {
               <Button className="mt-4" onClick={refresh}>
                 {t("sync.tryAgain")}
               </Button>
+              {/Reopen the column mapping/.test(String(preview.error)) && <ColumnRemap key={preview.errorUpdatedAt} projectId={projectId} linkedSheet={link!.sheetName} onSaved={refresh} />}
             </div>
           ) : preview.data.upToDate ? (
             <p role="status" className="m-0 text-[15px]">

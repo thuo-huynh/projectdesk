@@ -356,6 +356,15 @@ export interface ColumnMapping {
   field: SyncField;
 }
 
+/** The linked sheet's headers and what each maps to, to map Key and Title again (SPEC 6.4). */
+export interface LinkedColumns {
+  sheets: string[];
+  sheet: string;
+  headers: string[];
+  mapped: (SyncField | null)[];
+  missing: SyncField[];
+}
+
 export interface ImportPreview {
   headers: string[];
   guessed: (SyncField | null)[];
@@ -436,6 +445,8 @@ export interface Api {
   setAutoSync(projectId: string, on: boolean): Promise<void>;
   syncPreview(projectId: string): Promise<SyncPlan>;
   applySync(projectId: string, decisions: SyncDecisions): Promise<SyncPlan>;
+  linkedColumns(projectId: string, sheet: string | null): Promise<LinkedColumns>;
+  remapColumns(projectId: string, sheet: string, mapping: ColumnMapping[]): Promise<SyncLink>;
   exportReport(projectId: string, path: string): Promise<void>;
   inspectWorkbook(path: string): Promise<{ sheets: SheetPreview[] }>;
   importPreview(path: string, sheet: string, headerRow: number, mapping: ColumnMapping[]): Promise<ImportPreview>;
@@ -512,6 +523,8 @@ export const tauriApi: Api = {
   setAutoSync: call("set_auto_sync", "projectId", "on"),
   syncPreview: call("sync_preview", "projectId"),
   applySync: call("apply_sync", "projectId", "decisions"),
+  linkedColumns: call("linked_columns", "projectId", "sheet"),
+  remapColumns: call("remap_columns", "projectId", "sheet", "mapping"),
   exportReport: call("export_report", "projectId", "path"),
   inspectWorkbook: call("inspect_workbook", "path"),
   importPreview: call("import_preview", "path", "sheet", "headerRow", "mapping"),

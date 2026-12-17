@@ -39,7 +39,7 @@ pub(crate) struct Context<'a> {
     pub values: &'a HashMap<String, Values>,
     /// The synced sheet and its custom header names.
     pub sheet: &'a str,
-    pub column_map: &'a HashMap<String, Field>,
+    pub column_map: &'a HashMap<String, Option<Field>>,
 }
 
 /// Column number → letters (1 → A, 27 → AA).
@@ -119,16 +119,17 @@ fn rule(sheet: &mut Worksheet, sqref: &str, expression: &str, fill: Option<&str>
 }
 
 /// The column of each field and computed header in the Work items sheet's header row.
-pub(crate) fn header_columns(sheet: &Worksheet, custom: &HashMap<String, Field>) -> (BTreeMap<Field, u32>, HashMap<String, u32>) {
+pub(crate) fn header_columns(sheet: &Worksheet, custom: &HashMap<String, Option<Field>>) -> (BTreeMap<Field, u32>, HashMap<String, u32>) {
     let (max_col, _) = sheet.highest_column_and_row();
     let mut fields = BTreeMap::new();
     let mut others = HashMap::new();
     for col in 1..=max_col {
         let header = super::values::cell_text(sheet, col, 1);
-        let exact = custom
-            .get(&super::columns::normalise_header(&header))
-            .copied()
-            .or_else(|| [Field::Key].into_iter().chain(Field::SYNCED).find(|f| f.header().eq_ignore_ascii_case(&header)));
+        // A header the PM mapped (or set to Ignore, stored as None) wins over the default names.
+        let exact = match custom.get(&super::columns::normalise_header(&header)) {
+            Some(choice) => *choice,
+            None => [Field::Key].into_iter().chain(Field::SYNCED).find(|f| f.header().eq_ignore_ascii_case(&header)),
+        };
         match exact {
             Some(f) => {
                 fields.entry(f).or_insert(col);

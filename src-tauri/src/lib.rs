@@ -132,6 +132,8 @@ commands! {
     mut set_auto_sync(project_id: String, on: bool) -> () => set_auto_sync;
     mut sync_preview(project_id: String) -> SyncPlan => sync_preview;
     mut apply_sync(project_id: String, decisions: SyncDecisions) -> SyncPlan => apply_sync;
+    ref linked_columns(project_id: String, sheet: Option<String>) -> LinkedColumns => linked_columns;
+    mut remap_columns(project_id: String, sheet: String, mapping: Vec<ColumnMapping>) -> SyncLink => remap_columns;
     ref export_report(project_id: String, path: String) -> () => export_report;
     ref inspect_workbook(path: String) -> WorkbookPreview => inspect_workbook;
     ref import_preview(path: String, sheet: String, header_row: u32, mapping: Vec<ColumnMapping>) -> ImportPreview => import_preview;

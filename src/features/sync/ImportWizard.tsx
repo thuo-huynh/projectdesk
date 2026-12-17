@@ -11,7 +11,7 @@ import { t } from "../../i18n";
 import type { ColumnMapping, ImportPreview, SheetPreview, SyncField } from "../../lib/api";
 import { fileName } from "./SyncPage";
 
-const FIELDS: SyncField[] = ["key", "type", "title", "status", "assignee", "plannedStart", "plannedEnd", "actualStart", "actualEnd", "estimateHours", "spentHours", "points", "progress", "dependsOn", "sprint"];
+export const FIELDS: SyncField[] = ["key", "type", "title", "status", "assignee", "plannedStart", "plannedEnd", "actualStart", "actualEnd", "estimateHours", "spentHours", "points", "progress", "dependsOn", "sprint"];
 const PREVIEW_COLUMNS: SyncField[] = ["key", "title", "status", "assignee", "plannedEnd", "estimateHours"];
 
 type Step = "file" | "columns" | "review";
