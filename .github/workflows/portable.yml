@@ -1,0 +1,27 @@
+name: Portable build
+
+# A Windows .exe that runs without installing (it needs the WebView2 runtime, which Windows 10
+# and 11 ship with). Download it from the run's Artifacts.
+on:
+  workflow_dispatch:
+  pull_request:
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm tauri build --no-bundle
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ProjectDesk-windows-portable
+          path: target/release/*.exe
+          if-no-files-found: error
