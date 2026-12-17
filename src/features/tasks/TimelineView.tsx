@@ -142,8 +142,7 @@ export function TimelineView({ items }: { items: WorkItem[] }) {
       pdf.addImage(dataUrl, "PNG", 10, 10, w, h);
       bytes = new Uint8Array(pdf.output("arraybuffer"));
     }
-    await act((a) => a.writeFile(path, bytes));
-    notify(t("timeline.exported"));
+    if (await act(async (a) => (await a.writeFile(path, bytes), true))) notify(t("timeline.exported"));
   };
 
   const offset = (item: WorkItem) => (drag && drag.item.id === item.id && drag.mode !== "link" ? Math.round(drag.dx / dw) * dw : 0);

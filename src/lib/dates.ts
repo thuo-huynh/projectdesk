@@ -28,6 +28,23 @@ export function formatLongDate(iso: string | null): string {
   return iso ? long.format(parseIsoDate(iso)) : "";
 }
 
+const weekdayName = new Intl.DateTimeFormat("en-US", { weekday: "short", timeZone: "UTC" });
+
+/** "Mon", "Tue"… */
+export function weekdayShort(iso: string): string {
+  return weekdayName.format(parseIsoDate(iso));
+}
+
+const stamp = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", hour12: false });
+
+/** "Dec 16, 10:42" from a stored RFC 3339 timestamp, in the machine's time zone. */
+export function formatTimestamp(at: string | null): string {
+  if (!at) return "";
+  const d = new Date(at);
+  return Number.isNaN(d.getTime()) ? at : stamp.format(d);
+}
+
+
 /** "M", "T"… */
 export function weekdayLetter(iso: string): string {
   return weekday.format(parseIsoDate(iso));

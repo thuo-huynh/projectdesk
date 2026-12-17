@@ -2,11 +2,13 @@
 import { useState } from "react";
 
 import { useMembers, useSprints, useStates, useWorkItems } from "../../app/data";
-import { useWorkspace } from "../../app/workspace";
+import { useApi } from "../../app/Providers";
+import { useAction, useWorkspace } from "../../app/workspace";
 import { PageTitle } from "../../components/PageTitle";
 import { Button, Segmented, inputClass } from "../../components/ui";
 import { t } from "../../i18n";
 import { WORK_ITEM_TYPES, type WorkItemType } from "../../lib/api";
+import { toCsv } from "../../lib/csv";
 import { applyFilter, EMPTY_FILTER, filterIsActive, type TaskFilter } from "../../lib/filters";
 import { BoardView } from "./BoardView";
 import { ListView } from "./ListView";
@@ -103,8 +105,10 @@ export function FilterBar() {
 }
 
 export function TasksPage() {
+  const api = useApi();
+  const act = useAction();
   const [view, setViewState] = useState<View>(readView);
-  const { filter, setQuickCreate } = useWorkspace();
+  const { filter, setQuickCreate, notify } = useWorkspace();
   const items = useWorkItems();
   const setView = (v: View) => {
     setViewState(v);
@@ -115,6 +119,13 @@ export function TasksPage() {
     }
   };
   const visible = applyFilter(items.data ?? [], filter);
+  const exportCsv = async () => {
+    const path = await api.pickSavePath("tasks.csv", ["csv"]);
+    if (!path) return;
+    // A byte-order mark so Excel opens the UTF-8 file with Vietnamese names intact.
+    const bytes = new TextEncoder().encode(`\uFEFF${toCsv(visible)}`);
+    if (await act(async (a) => (await a.writeFile(path, bytes), true))) notify(t("tasks.exported", { path }));
+  };
 
   return (
     <div className="flex h-full min-w-0 flex-col">
@@ -131,6 +142,7 @@ export function TasksPage() {
           ]}
         />
         <span className="flex-1" />
+        {view !== "timeline" && <Button onClick={exportCsv}>{t("tasks.exportCsv")}</Button>}
         <Button variant="primary" onClick={() => setQuickCreate(true)}>
           {t("tasks.new")}
         </Button>

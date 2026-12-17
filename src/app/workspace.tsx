@@ -32,10 +32,16 @@ interface UndoEntry {
   undo: () => Promise<unknown>;
 }
 
+interface ToastAction {
+  label: string;
+  run: () => void;
+}
+
 interface Toast {
   id: number;
   message: string;
   undo?: UndoEntry;
+  action?: ToastAction;
   error?: boolean;
 }
 
@@ -54,6 +60,8 @@ interface Workspace {
   pushUndo: (label: string, undo: () => Promise<unknown>) => void;
   undoLast: () => void;
   notify: (message: string, error?: boolean) => void;
+  /** A toast with one button, e.g. "The Excel file was edited. Sync now?". */
+  offer: (message: string, action: ToastAction) => void;
   toasts: Toast[];
   dismiss: (id: number) => void;
 }
@@ -103,6 +111,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   );
 
   const notify = useCallback((message: string, error = false) => show({ message, error }), [show]);
+  const offer = useCallback((message: string, action: ToastAction) => show({ message, action }), [show]);
 
   const runUndo = useCallback(
     async (entry: UndoEntry) => {
@@ -138,10 +147,11 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       pushUndo,
       undoLast,
       notify,
+      offer,
       toasts: toasts.map((x) => (x.undo ? { ...x, undo: { ...x.undo, undo: () => runUndo(x.undo!) } } : x)),
       dismiss,
     }),
-    [projectId, setProjectId, openItemId, filters, quickCreate, palette, pushUndo, undoLast, notify, toasts, dismiss, runUndo],
+    [projectId, setProjectId, openItemId, filters, quickCreate, palette, pushUndo, undoLast, notify, offer, toasts, dismiss, runUndo],
   );
 
   return <WorkspaceContext.Provider value={value}>{children}</WorkspaceContext.Provider>;
@@ -160,7 +170,8 @@ export function useProjectId(): string | null {
 
 /**
  * Runs a backend call, refreshes every query afterwards and shows backend errors as a toast.
- * Errors are messages written for the user (core `Error::Invalid`).
+ * Errors are messages written for the user (core `Error::Invalid`). Resolves to undefined on an
+ * error, so a call that returns nothing should map success to a value: `(await a.x(), true)`.
  */
 export function useAction() {
   const api = useApi();

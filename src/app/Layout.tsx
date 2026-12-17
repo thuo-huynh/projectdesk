@@ -1,5 +1,5 @@
-import { useQuery } from "@tanstack/react-query";
-import { useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useRef, useState } from "react";
 import { NavLink, Outlet, useNavigate } from "react-router";
 
 import { CommandPalette } from "../features/palette/CommandPalette";
@@ -85,10 +85,16 @@ const syncDot: Record<SyncState, string> = {
   error: "bg-danger",
 };
 
-/** The Excel sync status line: dot + one line; it opens the Excel sync screen (SPEC 6.3). */
+/**
+ * The Excel sync status line: dot + one line; it opens the Excel sync screen (SPEC 6.3). When the
+ * linked file changes it offers to sync, or syncs at once when auto-sync is on and the preview has
+ * no conflicts and no deletes.
+ */
 function SyncLine() {
   const api = useApi();
-  const { projectId } = useWorkspace();
+  const navigate = useNavigate();
+  const queryClient = useQueryClient();
+  const { projectId, offer, notify } = useWorkspace();
   const status = useQuery({
     queryKey: ["sync", projectId],
     queryFn: () => api.getSyncStatus(projectId!),
@@ -96,6 +102,32 @@ function SyncLine() {
     refetchInterval: 5000,
   });
   const state = status.data?.state ?? "notLinked";
+  const autoSync = status.data?.link?.autoSync ?? false;
+  const seen = useRef<string | null>(null);
+
+  useEffect(() => {
+    const fileEdited = state === "fileChanged" || state === "bothChanged";
+    const marker = `${projectId}:${status.data?.link?.lastSyncAt}`;
+    if (!fileEdited || !projectId || seen.current === marker) return;
+    seen.current = marker;
+    void (async () => {
+      if (autoSync) {
+        try {
+          const plan = await api.syncPreview(projectId);
+          if (plan.conflicts.length === 0 && plan.proposedDeletes.length === 0) {
+            await api.applySync(projectId, { conflicts: {}, deleteKeys: [] });
+            notify(t("sync.autoSynced"));
+            await queryClient.invalidateQueries();
+            return;
+          }
+        } catch {
+          // Fall through to the prompt; the Excel sync screen shows the error.
+        }
+      }
+      offer(t("sync.fileEdited"), { label: t("sync.syncNow"), run: () => navigate("/excel") });
+    })();
+  }, [state, projectId, autoSync, status.data?.link?.lastSyncAt, api, offer, notify, navigate, queryClient]);
+
   return (
     <NavLink to="/excel" className={navClass}>
       <span className="flex items-center gap-2">
@@ -120,6 +152,11 @@ function Toasts() {
           className="flex items-center gap-4 rounded-md bg-text px-4 py-2 text-[13px] text-bg shadow-lg"
         >
           <span className={toast.error ? "font-medium" : ""}>{toast.message}</span>
+          {toast.action && (
+            <button type="button" className="font-semibold underline" onClick={() => (dismiss(toast.id), toast.action!.run())}>
+              {toast.action.label}
+            </button>
+          )}
           {toast.undo && (
             <button type="button" className="font-semibold underline" onClick={() => (dismiss(toast.id), void toast.undo!.undo())}>
               {t("undo.button")}

@@ -1,34 +1,8 @@
-import { render, screen, within } from "@testing-library/react";
+import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { MemoryRouter } from "react-router";
 
-import type { Api, ProjectSummary } from "../lib/api";
-import { AppRoutes } from "./AppRoutes";
-import { Providers } from "./Providers";
-
-const sampleProject: ProjectSummary = {
-  id: "p1",
-  key: "MBK",
-  name: "Mobile Banking · ABC Bank",
-  client: "ABC Bank",
-  status: "on_track",
-  startDate: "2026-12-01",
-  endDate: "2027-01-08",
-};
-
-function fakeApi(projects: ProjectSummary[] = [sampleProject]): Api {
-  return { listProjects: async () => projects };
-}
-
-function renderApp({ api = fakeApi(), path = "/" }: { api?: Api; path?: string } = {}) {
-  return render(
-    <Providers api={api}>
-      <MemoryRouter initialEntries={[path]}>
-        <AppRoutes />
-      </MemoryRouter>
-    </Providers>,
-  );
-}
+import { fakeApi, sampleData } from "../test/fakeApi";
+import { renderApp } from "../test/renderApp";
 
 test("the sidebar moves between the main sections", async () => {
   const user = userEvent.setup();
@@ -50,7 +24,7 @@ test("the overview shows the project from the backend", async () => {
 });
 
 test("the overview says so when there is no project yet", async () => {
-  renderApp({ api: fakeApi([]) });
+  renderApp({ api: fakeApi({ ...sampleData(), projects: [] }) });
 
   expect(await screen.findByText("No project yet.")).toBeInTheDocument();
 });

@@ -52,7 +52,8 @@ export function ListView({ items, all }: { items: WorkItem[]; all: WorkItem[] })
   const act = useAction();
   const projectId = useProjectId();
   const { openItem, openItemId, filter, setFilter, pushUndo } = useWorkspace();
-  const states = useStates().data ?? [];
+  const stateData = useStates().data;
+  const states = useMemo(() => stateData ?? [], [stateData]);
   const members = useMembers().data ?? [];
   const sprints = useSprints().data ?? [];
   const views = useQuery({ queryKey: ["views", projectId], queryFn: () => api.listSavedViews(projectId!), enabled: !!projectId });
@@ -111,6 +112,8 @@ export function ListView({ items, all }: { items: WorkItem[]; all: WorkItem[] })
     return out;
   }, [items, settings, states, collapsed]);
 
+  // The virtualizer is meant to re-render on scroll; the compiler simply skips this component.
+  // eslint-disable-next-line react-hooks/incompatible-library
   const virtual = useVirtualizer({
     count: lines.length,
     getScrollElement: () => scroller.current,
