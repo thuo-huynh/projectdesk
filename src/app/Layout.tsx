@@ -8,6 +8,7 @@ import { NewProjectDialog } from "../features/home/NewProjectDialog";
 import { QuickCreate } from "../features/tasks/QuickCreate";
 import { t, type MessageKey } from "../i18n";
 import type { SyncState } from "../lib/api";
+import { keepExcel } from "../lib/sync";
 import { useApi } from "./Providers";
 import { useShortcuts, useWorkspace } from "./workspace";
 
@@ -88,7 +89,7 @@ const syncDot: Record<SyncState, string> = {
 /**
  * The Excel sync status line: dot + one line; it opens the Excel sync screen (SPEC 6.3). When the
  * linked file changes it offers to sync, or syncs at once when auto-sync is on and the preview has
- * no conflicts and no deletes.
+ * no deletes and no skipped rows (conflicts keep Excel's value).
  */
 function SyncLine() {
   const api = useApi();
@@ -114,8 +115,9 @@ function SyncLine() {
       if (autoSync) {
         try {
           const plan = await api.syncPreview(projectId);
-          if (plan.conflicts.length === 0 && plan.proposedDeletes.length === 0) {
-            await api.applySync(projectId, { conflicts: {}, deleteKeys: [] });
+          // Conflicts go to Excel; deletes and skipped rows wait for the PM on the Excel sync screen.
+          if (plan.proposedDeletes.length === 0 && plan.errors.length === 0) {
+            await api.applySync(projectId, { conflicts: keepExcel(plan), deleteKeys: [] });
             notify(t("sync.autoSynced"));
             await queryClient.invalidateQueries();
             return;

@@ -10,6 +10,7 @@ import { Button, inputClass } from "../../components/ui";
 import { t } from "../../i18n";
 import type { Conflict, FieldChange, Resolution, SyncField, SyncPlan } from "../../lib/api";
 import { formatLongDate, formatTimestamp } from "../../lib/dates";
+import { keepExcel } from "../../lib/sync";
 import { FIELDS } from "./ImportWizard";
 
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -79,7 +80,8 @@ function Preview({ plan, onApplied }: { plan: SyncPlan; onApplied: (plan: SyncPl
   const projectId = useProjectId();
   const act = useAction();
   const [details, setDetails] = useState(false);
-  const [choices, setChoices] = useState<Record<string, Resolution>>({});
+  // Excel wins a conflict by default (members update the file); the PM can pick the app instead.
+  const [choices, setChoices] = useState<Record<string, Resolution>>(() => keepExcel(plan));
   const [deletes, setDeletes] = useState<string[]>([]);
   const toApp = plan.toApp.length + plan.createdInApp.length;
   const toExcel = plan.toExcel.length + plan.addedToExcel.length + plan.removedFromExcel.length;

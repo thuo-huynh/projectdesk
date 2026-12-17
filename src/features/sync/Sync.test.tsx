@@ -38,10 +38,11 @@ test("the preview counts changes per direction, lists conflicts, skipped rows an
   expect(within(conflict).getByRole("radio", { name: "Excel: Jan 2, 2027" })).toBeInTheDocument();
   expect(screen.getByText("Skipped row 18:")).toBeInTheDocument();
   expect(screen.getByRole("checkbox", { name: 'Delete "Fund transfer screen" (removed from the file)' })).not.toBeChecked();
-  expect(screen.getByRole("button", { name: "Apply" })).toBeDisabled();
+  expect(within(conflict).getByRole("radio", { name: "Excel: Jan 2, 2027" })).toBeChecked();
+  expect(screen.getByRole("button", { name: "Apply" })).toBeEnabled();
 });
 
-test("Keep Excel is sent with Apply; a delete left unticked is not", async () => {
+test("Excel wins a conflict unless the PM picks the app; a delete left unticked is not sent", async () => {
   const user = userEvent.setup();
   const api = linkedApi(PLAN);
   const applied: unknown[] = [];
@@ -51,9 +52,7 @@ test("Keep Excel is sent with Apply; a delete left unticked is not", async () =>
   };
   renderApp({ api, path: "/excel" });
 
-  await user.click(await screen.findByRole("radio", { name: "Excel: Jan 2, 2027" }));
-  await user.click(screen.getByRole("button", { name: "Apply" }));
-
+  await user.click(await screen.findByRole("button", { name: "Apply" }));
   await waitFor(() => expect(applied).toEqual([["p1", { conflicts: { "MBK-3:plannedEnd": "keepExcel" }, deleteKeys: [] }]]));
   expect(await screen.findByText("Synced. 2 changes applied.")).toBeInTheDocument();
   expect(screen.getByText("Backup: MobileBanking-ABC.backup-20261215-104500.xlsx")).toBeInTheDocument();
@@ -153,6 +152,26 @@ test("auto-sync applies at once when there are no conflicts or deletes", async (
   renderApp({ api, path: "/" });
   expect(await screen.findByText("Synced with Excel")).toBeInTheDocument();
   expect(applied).toEqual([["p1", { conflicts: {}, deleteKeys: [] }]]);
+});
+
+test("auto-sync keeps Excel's value in a conflict", async () => {
+  const api = linkedApi({ toApp: PLAN.toApp!, conflicts: PLAN.conflicts! }, "bothChanged");
+  api.data.sync.p1!.link!.autoSync = true;
+  const applied: unknown[] = [];
+  api.applySync = async (...args) => (applied.push(args), { ...EMPTY_PLAN });
+  renderApp({ api, path: "/" });
+  expect(await screen.findByText("Synced with Excel")).toBeInTheDocument();
+  expect(applied).toEqual([["p1", { conflicts: { "MBK-3:plannedEnd": "keepExcel" }, deleteKeys: [] }]]);
+});
+
+test("auto-sync waits for the PM when rows would be skipped", async () => {
+  const api = linkedApi({ toApp: PLAN.toApp!, errors: PLAN.errors! }, "fileChanged");
+  api.data.sync.p1!.link!.autoSync = true;
+  const applied: unknown[] = [];
+  api.applySync = async (...args) => (applied.push(args), { ...EMPTY_PLAN });
+  renderApp({ api, path: "/" });
+  expect(await screen.findByText("The Excel file was edited. Sync now?")).toBeInTheDocument();
+  expect(applied).toEqual([]);
 });
 
 test("the import wizard maps columns, previews rows, and creates a linked project", async () => {
