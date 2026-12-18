@@ -99,12 +99,21 @@ impl Store {
     pub fn add_dependency(&mut self, predecessor_id: &str, successor_id: &str, lag_days: i64) -> Result<Dependency> {
         let tx = self.conn.transaction()?;
         let id = add_dependency_in(&tx, predecessor_id, successor_id, lag_days)?;
+        // The successor's Depends on changed, so the linked workbook is behind.
+        touch(&tx, successor_id)?;
         tx.commit()?;
         Ok(Dependency { id, predecessor_id: predecessor_id.into(), successor_id: successor_id.into(), lag_days })
     }
 
     pub fn remove_dependency(&mut self, dependency_id: &str) -> Result<()> {
-        self.conn.execute("DELETE FROM dependencies WHERE id = ?1", [dependency_id])?;
+        let tx = self.conn.transaction()?;
+        let successor: Option<String> =
+            tx.query_row("SELECT successor_id FROM dependencies WHERE id = ?1", [dependency_id], |r| r.get(0)).optional()?;
+        tx.execute("DELETE FROM dependencies WHERE id = ?1", [dependency_id])?;
+        if let Some(successor) = successor {
+            touch(&tx, &successor)?;
+        }
+        tx.commit()?;
         Ok(())
     }
 
@@ -197,4 +206,10 @@ impl Store {
         tx.commit()?;
         Ok(())
     }
+}
+
+/// Marks a work item as changed in the app without changing a field, e.g. when its Depends on did.
+fn touch(conn: &Connection, item_id: &str) -> Result<()> {
+    conn.execute("UPDATE work_items SET updated_at = ?1 WHERE id = ?2", rusqlite::params![crate::store::now(), item_id])?;
+    Ok(())
 }

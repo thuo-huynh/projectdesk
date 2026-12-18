@@ -58,6 +58,11 @@ impl Store {
         self.today.unwrap_or_else(|| Local::now().date_naive())
     }
 
+    /// Today as `yyyy-mm-dd`, as the store sees it.
+    pub fn today_string(&self) -> Result<String> {
+        Ok(self.today_iso())
+    }
+
     pub(crate) fn today_iso(&self) -> String {
         self.today().format("%Y-%m-%d").to_string()
     }

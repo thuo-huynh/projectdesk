@@ -56,6 +56,21 @@ pub struct SyncStatus {
     pub message: Option<String>,
 }
 
+/// The linked sheet's headers and what each maps to, to reopen the column mapping (SPEC 6.4).
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LinkedColumns {
+    /// Every sheet of the user's, to pick another when the linked one was renamed.
+    pub sheets: Vec<String>,
+    /// The linked sheet, or the first sheet of the user's when it is gone.
+    pub sheet: String,
+    pub headers: Vec<String>,
+    /// The field each header maps to now, in column order.
+    pub mapped: Vec<Option<Field>>,
+    /// Required fields (Key, Title) no column maps to.
+    pub missing: Vec<Field>,
+}
+
 /// One field that sync will change on one side.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -205,7 +220,7 @@ impl Store {
     }
 
     /// Custom header names from the import wizard: normalised header → field.
-    pub(crate) fn column_map(&self, project_id: &str) -> Result<HashMap<String, Field>> {
+    pub(crate) fn column_map(&self, project_id: &str) -> Result<HashMap<String, Option<Field>>> {
         let json: Option<String> = self
             .conn
             .query_row("SELECT column_map FROM sync_links WHERE project_id = ?1", [project_id], |r| r.get(0))
@@ -307,8 +322,8 @@ impl Store {
         tx.execute(
             "INSERT INTO sync_links (project_id, file_path, column_map, last_sync_at, last_file_hash)
              VALUES (?1, ?2, '{}', ?3, ?4)
-             ON CONFLICT (project_id) DO UPDATE SET file_path = excluded.file_path, last_sync_at = excluded.last_sync_at,
-               last_file_hash = excluded.last_file_hash",
+             ON CONFLICT (project_id) DO UPDATE SET file_path = excluded.file_path, sheet_name = 'Work items',
+               column_map = '{}', last_sync_at = excluded.last_sync_at, last_file_hash = excluded.last_file_hash",
             params![project_id, path.to_string_lossy(), now(), file_hash(&bytes)],
         )?;
         tx.commit()?;
@@ -328,6 +343,59 @@ impl Store {
         if changed == 0 {
             return invalid("This project is not linked to an Excel file");
         }
+        Ok(self.sync_link(project_id)?.expect("linked"))
+    }
+
+    /// The linked sheet's headers and current mapping, so the PM can map Key and Title again when
+    /// the sheet or those columns were renamed. `sheet` picks another sheet of the file.
+    pub fn linked_columns(&self, project_id: &str, sheet: Option<String>) -> Result<LinkedColumns> {
+        let link = self.sync_link(project_id)?.ok_or_else(|| Error::Invalid("This project is not linked to an Excel file".into()))?;
+        let book = umya_spreadsheet::reader::xlsx::read(&link.file_path).map_err(|e| Error::Excel(e.to_string()))?;
+        let generated = ["Timeline", "Summary", "Guide"];
+        let sheets: Vec<String> =
+            book.sheet_collection().iter().map(|s| s.name().to_string()).filter(|n| !n.starts_with('_')).collect();
+        let sheet = if let Some(sheet) = sheet.filter(|s| sheets.contains(s)) {
+            sheet
+        } else if sheets.contains(&link.sheet_name) {
+            link.sheet_name.clone()
+        } else {
+            sheets.iter().find(|n| !generated.contains(&n.as_str())).or(sheets.first()).cloned().ok_or_else(|| Error::Invalid("The file has no sheets".into()))?
+        };
+        let ws = book.sheet_by_name(&sheet).expect("listed above");
+        let custom = if sheet == link.sheet_name { self.column_map(project_id)? } else { HashMap::new() };
+        let (columns, _) = write::header_columns(ws, &custom);
+        let (max_col, _) = ws.highest_column_and_row();
+        let headers: Vec<String> = (1..=max_col).map(|c| values::cell_text(ws, c, 1)).collect();
+        let mapped = (1..=max_col).map(|c| columns.iter().find(|(_, col)| **col == c).map(|(f, _)| *f)).collect();
+        let missing = [Field::Key, Field::Title].into_iter().filter(|f| !columns.contains_key(f)).collect();
+        Ok(LinkedColumns { sheets, sheet, headers, mapped, missing })
+    }
+
+    /// Maps the linked file's columns again (and its sheet, if renamed). The baseline is kept, so
+    /// the next sync merges as usual.
+    pub fn remap_columns(&mut self, project_id: &str, sheet: &str, mapping: &[ColumnMapping]) -> Result<SyncLink> {
+        let link = self.sync_link(project_id)?.ok_or_else(|| Error::Invalid("This project is not linked to an Excel file".into()))?;
+        for required in [Field::Key, Field::Title] {
+            if !mapping.iter().any(|m| m.field == required) {
+                return invalid(format!("Map a column to {}", required.header()));
+            }
+        }
+        let book = umya_spreadsheet::reader::xlsx::read(&link.file_path).map_err(|e| Error::Excel(e.to_string()))?;
+        let ws = book.sheet_by_name(sheet).map_err(|_| Error::Invalid(format!("There is no sheet \"{sheet}\"")))?;
+        // Every header gets an entry, so a column set to Ignore stays ignored even if its name
+        // matches a field.
+        let (max_col, _) = ws.highest_column_and_row();
+        let map: HashMap<String, Option<Field>> = (1..=max_col)
+            .map(|c| {
+                let field = mapping.iter().find(|m| m.column == c).map(|m| m.field);
+                (columns::normalise_header(&values::cell_text(ws, c, 1)), field)
+            })
+            .filter(|(h, _)| !h.is_empty())
+            .collect();
+        self.conn.execute(
+            "UPDATE sync_links SET sheet_name = ?1, column_map = ?2 WHERE project_id = ?3",
+            params![sheet, serde_json::to_string(&map).expect("map serialises"), project_id],
+        )?;
         Ok(self.sync_link(project_id)?.expect("linked"))
     }
 

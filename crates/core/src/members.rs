@@ -119,10 +119,13 @@ impl Store {
             }
             MemberChange::Active(a) => ("active", (a as i64).into()),
         };
-        self.conn.execute(
-            &format!("UPDATE members SET {column} = ?1, updated_at = ?2 WHERE id = ?3"),
-            params![value, now(), member_id],
-        )?;
+        let tx = self.conn.transaction()?;
+        tx.execute(&format!("UPDATE members SET {column} = ?1, updated_at = ?2 WHERE id = ?3"), params![value, now(), member_id])?;
+        if column == "name" {
+            // Their work items' Assignee now reads differently in the linked workbook.
+            tx.execute("UPDATE work_items SET updated_at = ?1 WHERE assignee_id = ?2", params![now(), member_id])?;
+        }
+        tx.commit()?;
         self.member(member_id)
     }
 

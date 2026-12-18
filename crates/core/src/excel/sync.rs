@@ -132,8 +132,16 @@ fn set_predecessors(conn: &Connection, item_id: &str, project_id: &str, keys: Op
         let rows = stmt.query_map([item_id], |r| r.get(0))?;
         rows.collect::<rusqlite::Result<_>>()?
     };
-    conn.execute("DELETE FROM dependencies WHERE successor_id = ?1", [item_id])?;
-    for pred in &ids {
+    // Only what changed: dependencies that stay keep their lag.
+    let current: Vec<String> = {
+        let mut stmt = conn.prepare("SELECT predecessor_id FROM dependencies WHERE successor_id = ?1")?;
+        let rows = stmt.query_map([item_id], |r| r.get(0))?;
+        rows.collect::<rusqlite::Result<_>>()?
+    };
+    for gone in current.iter().filter(|p| !ids.contains(p)) {
+        conn.execute("DELETE FROM dependencies WHERE predecessor_id = ?1 AND successor_id = ?2", params![gone, item_id])?;
+    }
+    for pred in ids.iter().filter(|p| !current.contains(p)) {
         add_dependency_in(conn, pred, item_id, 0)?;
     }
     conn.execute("UPDATE work_items SET updated_at = ?1 WHERE id = ?2", params![now(), item_id])?;
@@ -484,7 +492,7 @@ impl Store {
                 // Edits outside the synced columns (notes, formatting) need no write, only a new hash.
                 self.conn.execute(
                     "UPDATE sync_links SET last_sync_at = ?1, last_file_hash = ?2 WHERE project_id = ?3",
-                    params![now(), hash, project_id],
+                    params![now(), clean_hash(&plan, hash), project_id],
                 )?;
             }
             return Ok(plan);
@@ -565,12 +573,18 @@ impl Store {
         }
         tx.execute(
             "UPDATE sync_links SET last_sync_at = ?1, last_file_hash = ?2 WHERE project_id = ?3",
-            params![now(), file_hash(&new_bytes), project_id],
+            params![now(), clean_hash(&plan, file_hash(&new_bytes)), project_id],
         )?;
         tx.commit()?;
         self.record_snapshots(project_id)?;
         Ok(plan)
     }
+}
+
+/// The file hash to store after applying: none while conflicts or skipped rows remain, so the
+/// status keeps saying the file needs a sync instead of Synced.
+fn clean_hash(plan: &SyncPlan, hash: String) -> Option<String> {
+    (plan.conflicts.is_empty() && plan.errors.is_empty()).then_some(hash)
 }
 
 fn seq_of(key: &str) -> i64 {

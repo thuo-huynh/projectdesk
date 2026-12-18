@@ -97,10 +97,13 @@ impl Store {
                 ("end_date", Some(d))
             }
         };
-        self.conn.execute(
-            &format!("UPDATE cycles SET {column} = ?1, updated_at = ?2 WHERE id = ?3"),
-            params![value, now(), sprint_id],
-        )?;
+        let tx = self.conn.transaction()?;
+        tx.execute(&format!("UPDATE cycles SET {column} = ?1, updated_at = ?2 WHERE id = ?3"), params![value, now(), sprint_id])?;
+        if column == "name" {
+            // The Sprint column of its work items now reads differently in the linked workbook.
+            tx.execute("UPDATE work_items SET updated_at = ?1 WHERE cycle_id = ?2", params![now(), sprint_id])?;
+        }
+        tx.commit()?;
         self.sprint(sprint_id)
     }
 

@@ -393,7 +393,7 @@ Sheet order: Work items, Timeline, Summary, Guide. Hidden sheets `_lists` (dropd
    - App task with no baseline: append a row to the sheet.
    - Key in the baseline but missing from Excel: propose a soft delete in the app (unticked by default; the PM must tick it).
    - Task deleted in the app: remove its row from Excel.
-5. **Preview**: a dialog with the number of changes per direction (App → Excel, Excel → App), row errors and conflicts. Each conflict offers "Keep app" or "Keep Excel", with an apply-to-all option.
+5. **Preview**: a dialog with the number of changes per direction (App → Excel, Excel → App), row errors and conflicts. Each conflict offers "Keep app" or "Keep Excel", with an apply-to-all option; "Keep Excel" is picked by default, since members update the file.
 6. **Apply**: write the DB in one transaction; write Excel to a temp file, then rename over the original. Before that, back up the original as `<name>.backup-<timestamp>.xlsx` (keep 5).
 7. **Commit**: update `sync_baseline`, `last_file_hash`, `last_sync_at`; write `activity` with `source = excel_sync`.
 
@@ -401,7 +401,7 @@ Sheet order: Work items, Timeline, Summary, Guide. Hidden sheets `_lists` (dropd
 
 - A sync status in the sidebar: Synced / Changes in app / File changed / Error. Clicking it opens the Excel sync screen.
 - When the file watcher sees the file change, show "The Excel file was edited. Sync now?".
-- Optional auto-sync: runs only when there are no conflicts and no deletes; otherwise the preview still opens.
+- Optional auto-sync: runs only when there are no deletes and no skipped rows, and keeps Excel's value in a conflict; otherwise the preview still opens.
 
 ### 6.4 Errors to handle
 
